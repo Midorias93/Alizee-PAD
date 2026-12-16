@@ -13,7 +13,6 @@ output:
       collapsed: true
       smooth_scroll: true
 ---
-
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(readxl)
@@ -39,7 +38,7 @@ Dans le cadre du projet PAD, nous étudions les relations entre fournisseurs et 
 
 Nous travaillons sur trois tables :
 
-Fournisseurs avce les informations sur les entreprises (nom, adresse, code NAF, code INSEE) | 755 lignes 
+Fournisseurs avec les informations sur les entreprises (nom, adresse, code NAF, code INSEE) | 755 lignes 
 Ingredients avec le référentiel des ingrédients et leur identifiant | 81 lignes 
 Association, table de liaison entre fournisseurs et ingrédients | 898 relations 
 
@@ -67,38 +66,40 @@ summary(association)
 names(association)
 ```
 
+On regroupe les fournisseurs par code INSEE et Libellé NAF pour simplifier leur utilisation. 
 ```{r regroupement, include=FALSE}
 fournisseurs %>% 
   mutate(`Libellé NAF`=as.factor(`Libellé NAF`),
          `Code INSEE`=as.factor(`Code INSEE`)) -> fournisseurs
 summary(fournisseurs)
-#On regroupe les fournisseurs par code INSEE et Libellé NAF pour simplifier leur utilisation. 
 ```
- 
+
+On veut voir combien de catégories on a par regroupement. 
 ```{r  nb_catégories, include=FALSE} 
-unique(fournisseurs$`Libellé NAF`) %>% length() # On veut voir combien de catégories on a par regroupement. 
+unique(fournisseurs$`Libellé NAF`) %>% length() 
 unique(fournisseurs$`Code INSEE`) %>% length()
 ``` 
 
+On trie les catégories NAF de la moins fréquente à la plus fréquente
 ```{r trie_NAF, include=FALSE}
 fournisseurs %>% 
   count(`Libellé NAF`) %>% 
   arrange(n) 
-# On trie les catégories NAF de la moins fréquente à la plus fréquente
 ``` 
+
+Avoir une vue rapide et compactée du tableau 
 ```{r vue_tableau, include=FALSE}
 glimpse(fournisseurs)
-#Avoir une vue rapide et compactée du tableau 
 ```
 
+On regroupe tous nos tableaux en un seul grâce à une jointure. 
 ```{r jointure,include=FALSE}
 association %>% 
   left_join(fournisseurs, by=c("id_kompass"="Id_KOMPASS")) %>% 
   left_join(ingredients, by=c("id_ingredient"="id_ingredient"))
-#On regroupe tous nos tableaux en un seul grâce à une jointure. 
 ```
  
- On affiche le nombre d'ingrédients différents que peut fournir chaque entreprise.
+On affiche le nombre d'ingrédients différents que peut fournir chaque entreprise.
 
 ```{r  ingrédient/entreprise}
 association %>% 
@@ -128,7 +129,7 @@ kable(head(assoc2,10))
 
 ```{r  tab_contingence}
 assoc2 %>% 
-  count(`Nom de l’entreprise`, lib_ingredient) %>% #tableau avec nom entreprise + nom ing + n 
+  count(`Nom de l’entreprise`, lib_ingredient) %>% # tableau avec nom entreprise + nom ing + n 
   pivot_wider(names_from = lib_ingredient, # valeurs deviennent des colonnes 
               values_from = n, # remplit les cellules 
               values_fill = 0) %>% # on remplace les NA par des 0 
@@ -143,7 +144,7 @@ Le tableau de contingence croise 459 fournisseurs avec 80 ingrédients différen
 
 On fait des totaux par lignes et par colonnes pour avoir le top 10 des fournisseurs les plus importants. 
 ```{r  sommes_fou}
-sumfou <- apply(tableauCroise, 1, sum) #nb total de produits par fournisseur
+sumfou <- apply(tableauCroise, 1, sum) # nb total de produits par fournisseur
 head(sort(sumfou, decreasing = TRUE), 10) %>% 
   kable(col.names = "Nb d'ingrédients")
 ```
@@ -153,7 +154,7 @@ Ce tableau permet de rendre compte de l'importance de Sodiaal Union et Chocolat 
  - Ici, pour avoir le top 10 des ingrédients les plus disponibles.
 
 ```{r  sommes_prod}
-sumprod <- apply(tableauCroise, 2, sum)#nb total de fournisseurs par produit 
+sumprod <- apply(tableauCroise, 2, sum) # nb total de fournisseurs par produit 
 head(sort(sumprod, decreasing = TRUE), 10) %>% 
   kable(col.names = "Nb de fournisseurs")
 ```
@@ -164,8 +165,8 @@ On constate que le tableau de contingence contient des valeurs supérieures à 1
 ### Tableau de contingence par id_Kompass 
 
 
+Tableau de contingence par Id_KOMPASS (évite le phénomène multi-sites)
 ```{r tableau_kompass}
-# Tableau de contingence par Id_KOMPASS (évite le phénomène multi-sites)
 association %>% 
   left_join(ingredients, by = c("id_ingredient" = "id_ingredient")) %>% 
   filter(!is.na(id_kompass)) %>% 
@@ -183,10 +184,10 @@ Les deux tableaux convergent sur les mêmes conclusions mais nuancent certains c
 
 On fait donc à présent la somme des colonnes et des lignes comme pour le tableau précédent : 
 ```{r  sommes_kompass}
-sumfou2 <- apply(tableauCroise_kompass, 1, sum) #nb total de produits par id_Kompass
+sumfou2 <- apply(tableauCroise_kompass, 1, sum) # nb total de produits par id_Kompass
 head(sort(sumfou2, decreasing = TRUE), 10) %>% 
   kable(col.names = "Nb d'ingrédients")
-sumprod2 <- apply(tableauCroise_kompass, 2, sum)#nb total de id_Kompass par produit 
+sumprod2 <- apply(tableauCroise_kompass, 2, sum) # nb total de id_Kompass par produit 
 head(sort(sumprod2, decreasing = TRUE), 10) %>% 
   kable(col.names = "Nb de fournisseurs")
 ```
