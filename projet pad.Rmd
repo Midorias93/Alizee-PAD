@@ -1,0 +1,287 @@
+---
+title: "Projet PAD"
+author: "Gp_7, Alizée et Mehdi"
+date: "18/12/2026"
+output: 
+  html_document: 
+    code_folding: hide
+    fig_caption: yes
+    number_sections: yes
+    toc: yes
+    toc_depth: 3
+    toc_float:
+      collapsed: true
+      smooth_scroll: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(textshape)
+library(knitr)      # pour kable
+```
+
+```{r imports, echo=TRUE, eval=TRUE}
+fournisseurs <- read_excel("data/fournisseurs.xlsx")
+ingredients <- read_excel("data/ingredients.xlsx")
+association <- read_excel("data/peut fournir.xlsx")
+```
+
+# Présentation
+
+Dans le cadre du projet PAD, nous étudions les relations entre fournisseurs et ingrédients afin d'identifier :
+
+- les fournisseurs stratégiques (ceux qui proposent une large gamme de produits)
+- les produits à risque (ceux qui dépendent de trop peu de fournisseurs)
+- les profils d'approvisionnement similaires au sein de la filière
+
+Nous travaillons sur trois tables :
+
+Fournisseurs avce les informations sur les entreprises (nom, adresse, code NAF, code INSEE) | 755 lignes 
+Ingredients avec le référentiel des ingrédients et leur identifiant | 81 lignes 
+Association, table de liaison entre fournisseurs et ingrédients | 898 relations 
+
+# Prise en main des données
+
+
+- Vue rapide sur les 5 premières lignes des tableaux
+```{r vue}
+kable(head(fournisseurs, 5),caption = "Table des fournisseurs")
+kable(head(association, 5),caption = "Table des associations")
+kable(head(ingredients, 5),caption = "Table des ingrédients")
+```
+
+
+```{r summary fournisseurs, include=FALSE}
+summary(fournisseurs)
+names(fournisseurs)
+```
+```{r summary ingredients,include=FALSE}
+summary(ingredients)
+names(ingredients)
+```
+```{r summary association,include=FALSE}
+summary(association)
+names(association)
+```
+
+```{r regroupement, include=FALSE}
+fournisseurs %>% 
+  mutate(`Libellé NAF`=as.factor(`Libellé NAF`),
+         `Code INSEE`=as.factor(`Code INSEE`)) -> fournisseurs
+summary(fournisseurs)
+#On regroupe les fournisseurs par code INSEE et Libellé NAF pour simplifier leur utilisation. 
+```
+ 
+```{r  nb_catégories, include=FALSE} 
+unique(fournisseurs$`Libellé NAF`) %>% length() # On veut voir combien de catégories on a par regroupement. 
+unique(fournisseurs$`Code INSEE`) %>% length()
+``` 
+
+```{r trie_NAF, include=FALSE}
+fournisseurs %>% 
+  count(`Libellé NAF`) %>% 
+  arrange(n) 
+# On trie les catégories NAF de la moins fréquente à la plus fréquente
+``` 
+```{r vue_tableau, include=FALSE}
+glimpse(fournisseurs)
+#Avoir une vue rapide et compactée du tableau 
+```
+
+```{r jointure,include=FALSE}
+association %>% 
+  left_join(fournisseurs, by=c("id_kompass"="Id_KOMPASS")) %>% 
+  left_join(ingredients, by=c("id_ingredient"="id_ingredient"))
+#On regroupe tous nos tableaux en un seul grâce à une jointure. 
+```
+ 
+ On affiche le nombre d'ingrédients différents que peut fournir chaque entreprise.
+
+```{r  ingrédient/entreprise}
+association %>% 
+  left_join(fournisseurs, by=c("id_kompass"="Id_KOMPASS")) %>% 
+  left_join(ingredients, by=c("id_ingredient"="id_ingredient")) %>% #names
+  select(`Nom de l’entreprise`, lib_ingredient) %>% 
+  group_by(`Nom de l’entreprise`) %>% 
+  count() %>% 
+  arrange(desc(n))%>% 
+  head(20) %>% 
+  kable
+```
+On affiche les 20 premières associations entre fournisseur et ingrédient.
+
+```{r  assoc2}
+association %>% 
+  left_join(fournisseurs, by=c("id_kompass"="Id_KOMPASS")) %>% 
+  left_join(ingredients, by=c("id_ingredient"="id_ingredient")) %>% 
+  filter(!is.na(`Nom de l’entreprise`)) %>% 
+  select(`Nom de l’entreprise`, lib_ingredient) -> assoc2
+kable(head(assoc2,10))
+```
+
+# Tableau de contingence
+
+### Tableau de contingence par nom d'entreprise
+
+```{r  tab_contingence}
+assoc2 %>% 
+  count(`Nom de l’entreprise`, lib_ingredient) %>% #tableau avec nom entreprise + nom ing + n 
+  pivot_wider(names_from = lib_ingredient, # valeurs deviennent des colonnes 
+              values_from = n, # remplit les cellules 
+              values_fill = 0) %>% # on remplace les NA par des 0 
+  column_to_rownames(loc = 1) -> tableauCroise
+kable(tableauCroise[1:30, 1:10])
+```
+```{r  info_tab}
+dim(tableauCroise) # nb lignes colonnes
+sum(tableauCroise) # effectif total
+```
+Le tableau de contingence croise 459 fournisseurs avec 80 ingrédients différents. Chaque cellule nous donne l'information de la disponibilité de l'ingrédient (1) ou non (0). Le tableau contient au total 897 relations des fournisseurs avec les ingrédients.
+
+On fait des totaux par lignes et par colonnes pour avoir le top 10 des fournisseurs les plus importants. 
+```{r  sommes_fou}
+sumfou <- apply(tableauCroise, 1, sum) #nb total de produits par fournisseur
+head(sort(sumfou, decreasing = TRUE), 10) %>% 
+  kable(col.names = "Nb d'ingrédients")
+```
+Ce tableau permet de rendre compte de l'importance de Sodiaal Union et Chocolat Weiss, ce sont des fournisseurs importants et stratégiques pour assurer l'approvisonnement de l'entrprise BilSavet. 
+
+
+ - Ici, pour avoir le top 10 des ingrédients les plus disponibles.
+
+```{r  sommes_prod}
+sumprod <- apply(tableauCroise, 2, sum)#nb total de fournisseurs par produit 
+head(sort(sumprod, decreasing = TRUE), 10) %>% 
+  kable(col.names = "Nb de fournisseurs")
+```
+Les produits où le risque de manque est faible sont donc principalement le chocolat noir (237 fournisseurs), les levures alimentaires (108) et les farines (71). Ainsi, s'ils venaient à manquer chez un fournisseurs, de nombreuses alternatives sont possibles. 
+
+On constate que le tableau de contingence contient des valeurs supérieures à 1.Cette particularité vient du fait que certaines entreprises possèdent plusieurs Id_KOMPASS dans le fichier xlsx. EX : Sodiaal union qui ont 6 id_kompass différents. On en conclue que certains fournisseurs posèdent plusieurs établissements. Nous avons donc décidé de faire un second tableau et de prendre cette fois ci les id_kompass au lieu des noms d'entreprises pour n'avoir que 0 et des 1. 
+
+### Tableau de contingence par id_Kompass 
+
+
+```{r tableau_kompass}
+# Tableau de contingence par Id_KOMPASS (évite le phénomène multi-sites)
+association %>% 
+  left_join(ingredients, by = c("id_ingredient" = "id_ingredient")) %>% 
+  filter(!is.na(id_kompass)) %>% 
+  select(id_kompass, lib_ingredient) %>% 
+  count(id_kompass, lib_ingredient) %>% 
+  pivot_wider(names_from = lib_ingredient,
+              values_from = n,
+              values_fill = 0) %>% 
+  column_to_rownames(loc = 1) -> tableauCroise_kompass
+kable(tableauCroise_kompass[1:25, 1:10])
+```
+
+On remarque bien qu'ici on a que des 0 et des 1 en utilisant l'id kompass. 
+Les deux tableaux convergent sur les mêmes conclusions mais nuancent certains chiffres. La vue des deux tableaux permet de distinguer la puissance commerciale, par entreprise de la capacité logistique réelle par site de production (id_kompass).
+
+On fait donc à présent la somme des colonnes et des lignes comme pour le tableau précédent : 
+```{r  sommes_kompass}
+sumfou2 <- apply(tableauCroise_kompass, 1, sum) #nb total de produits par id_Kompass
+head(sort(sumfou2, decreasing = TRUE), 10) %>% 
+  kable(col.names = "Nb d'ingrédients")
+sumprod2 <- apply(tableauCroise_kompass, 2, sum)#nb total de id_Kompass par produit 
+head(sort(sumprod2, decreasing = TRUE), 10) %>% 
+  kable(col.names = "Nb de fournisseurs")
+```
+
+# Analyses graphiques
+### Les 10 fournisseurs les plus polyvalents 
+
+```{r fournisseurs_polyvalent}
+par(mar=c(4,17,3,1))
+barplot(tail(sort(sumfou),10), horiz=TRUE, las=2)
+```
+Ce graphique nous permet d'avoir les 10 fournisseurs les plus polyvalents, qui distribuent le plus d'ingrédients différents.Sodiaal union et les chocolat Weiss sont donc les entreprises qui permettent de fournir le plus d'ingrédients différents. 
+
+### Produits à risque 
+
+```{r prod_risque}
+barplot(head(sort(sumprod),15), horiz=TRUE, las=2)
+```
+Ici, on met en avant les produits risqués, c'est à dire avec peu de fournisseurs tels que la framboise, le citron, et la pastèque. Ces produits avec peu de fournisseurs sont des points de fragilité pour l'entreprise BilSavet. 
+
+### Top des produits disponibles 
+```{r produit_plus_fournit}
+barplot(tail(sort(sumprod)), horiz=TRUE, las=2)
+```
+On cherche ici à mettre en avant les produits ayant le plus de fournisseurs, permet d'avoir une vue d'ensemble sur les produits qui sont les plus disponibles dans le catalogue de fournisseurs. 
+
+### Fournisseurs avec plus de 5 ingrédients différents
+
+```{r fournisseurs_importants}
+barplot(sort(sumfou[sumfou>5]), horiz=TRUE, las=2)
+```
+Dans ce graphique, on met en avant les fournisseurs significatifs, qui peuvent distribuer plus de 5 ingrédients différents.Il montre qu'il y a peu de fournisseurs réellement polyvalents (environ 25 entreprises distribuent plus de 5 ingrédients). La grande majorité des fournisseurs est très spécialisée sur 1 à 3 produits.
+
+
+# Analyse multivariée 
+
+
+On fait à présent une analyse multivariée pour identifier des profils similaires entre fournisseurs et produits. Il est cependant très difficile de faire des interprétations précises au vu de la quantité de données traitée ici. 
+
+```{r afc_import,results='hide'}
+library(FactoMineR)
+names(tableauCroise)
+par(mar=c(4,4,4,4))
+afc <- CA(tableauCroise, ncp = 6)
+```
+### Interprétation 
+```{r afc, fig.width=12, fig.height=10}
+barplot(afc$eig[,2])
+plot.CA(afc, axes = c(3,4))
+plot.CA(afc, axes = c(5,6))
+```
+On rend les graphiques plus lisibles 
+```{r afc_lecture, fig.width=10, fig.height=8}
+plot.CA(afc, axes = c(3,4), invisible = "row") #produits seuls 
+plot.CA(afc, axes = c(5,6), invisible = "row")
+plot.CA(afc, axes = c(5,6), invisible = "col") #fournisseurs seuls 
+```
+On garde  les 20 produits et les 10 fournisseurs qui contribuent le plus aux axes
+```{r afc_contrib, fig.width=10, fig.height=8}
+plot.CA(afc, axes = c(5,6), invisible = "row", selectCol = "contrib 20", cex = 0.6)
+plot.CA(afc, axes = c(3,4), invisible = "row", selectCol = "contrib 20")
+plot.CA(afc, axes = c(5,6), invisible = "col", selectRow = "contrib 10")
+```
+
+On regroupe les fournisseurs qui ont des profils similaires.
+```{r classification, fig.width=10, fig.height=8}
+hc <- HCPC(afc, graph=FALSE)
+plot.HCPC(hc, choice = "tree")
+hc <- HCPC(afc, graph=FALSE, nb.clust = 9) #on veut que 9 clusters pour être plus précis 
+plot.HCPC(hc, choice = "tree")
+```
+On fait des cartes des cluster
+```{r classification_map, fig.width=10, fig.height=8}
+plot.HCPC(hc, choice = "map", draw.tree = FALSE, axes = c(3,4))
+plot.HCPC(hc, choice = "map", draw.tree = FALSE, axes = c(5,6))
+```
+
+```{r cluster_description, include=FALSE}
+hc$desc.var # permet de voir les infos sur les 9 clusters gardés. 
+```
+
+# Conclusion 
+
+### Bilan 
+
+L'analyse del'association fournisseurs-ingrédients a pu mettre en évidence plusieurs points : Parmi 459 entreprises, une poignée (SODIAAL UNION, CHOCOLAT WEISS) couvre une large gamme de produits, tandis que 94 % des fournisseurs sont spécialisés sur moins de 5 ingrédients : 
+
+```{r calcul}
+sum(sumfou <= 5) / length(sumfou) * 100
+```
+
+On relève qu'il y a des produits stratégiques à sécuriser : les ingrédients comme la framboise, le citron, la pastèque ne sont fournis que par 1 ou 2 entreprises.
+
+Nous avons identifiés neuf profils d'approvisionnement : l'AFC et la classification ont permis de regrouper les fournisseurs en 9 clusters cohérents (chocolatiers, laiteries, fruits secs...), résultat à nuancer car l'AFc n'a pas pu être lue et analyser jusqu'au bout car la lecture des graphiques était difficile. 
+
+L'enjeu pour l'entreprise BilSavet aujourd'hui est de prioriser les contrats avec les 10 fournisseurs les plus polyvalents, diversifier les sources pour les produits n'ayant qu'un fournisseur, adapter la politique commerciale par cluster (régularité d'achat, visites, négociations), compléter l'analyse par des données économiques (prix, délais, qualité) pour affiner la segmentation
+
+
